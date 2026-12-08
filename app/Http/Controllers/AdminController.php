@@ -23,9 +23,13 @@ class AdminController extends Controller
             $contador->sincronizar($cantidadReal);
         }
 
-        $puedeVolver = ClienteBarberia::ultimoAtendido()->exists();
-        $servicios   = Precio::activos()->pluck('servicio');
+        $puedeVolver        = ClienteBarberia::ultimoAtendido()->exists();
+        $servicios          = Precio::activos()->get(['servicio', 'orden']);
+        $servicioPorDefecto = $servicios->firstWhere('orden', 1)?->servicio
+            ?? $servicios->first()?->servicio
+            ?? '';
+        $abierto            = ContadorClientes::estaAbierto();
 
-        return view('admin.index', compact('contador', 'clientes', 'puedeVolver', 'servicios'));
+        return view('admin.index', compact('contador', 'clientes', 'puedeVolver', 'servicios', 'servicioPorDefecto', 'abierto'));
     }
 }

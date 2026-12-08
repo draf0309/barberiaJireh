@@ -26,6 +26,7 @@ class ContadorController extends Controller
 
         return response()->json([
             'cantidad'   => $cantidadReal,
+            'abierto'    => ContadorClientes::estaAbierto(),
             'updated_at' => $contador->updated_at?->toISOString(),
             'hace'       => $contador->tiempoDesdeActualizacion(),
         ]);
@@ -54,6 +55,22 @@ class ContadorController extends Controller
      */
     public function incrementar(Request $request): JsonResponse
     {
+        if (! ContadorClientes::estaAbierto()) {
+            $contador = ContadorClientes::instancia();
+            $clientes = ClienteBarberia::enEspera()->get();
+
+            return response()->json(
+                array_merge(
+                    $this->buildAdminPayload($contador, $clientes),
+                    [
+                        'success' => false,
+                        'message' => 'El día está finalizado. Presiona "Iniciar día" para registrar clientes.',
+                    ]
+                ),
+                422
+            );
+        }
+
         $nombreLimpio   = trim((string) $request->input('nombre', ''));
         $servicioLimpio = trim((string) $request->input('servicio', ''));
 
@@ -306,7 +323,7 @@ class ContadorController extends Controller
 
     /**
      * POST /admin/resetear
-     * Finaliza la fila actual conservando el historial en base de datos y pone el contador en 0.
+     * Finaliza el día: cierra la fila actual conservando el historial, pone el contador en 0 y marca como cerrado.
      */
     public function resetear(): JsonResponse
     {
@@ -328,6 +345,8 @@ class ContadorController extends Controller
                 ->whereNotNull('atendido_at')
                 ->update(['atendido_at' => null]);
 
+            ContadorClientes::setAbierto(false);
+
             $contador = ContadorClientes::instancia();
             $contador->sincronizar(0);
 
@@ -342,7 +361,37 @@ class ContadorController extends Controller
                 $this->buildAdminPayload($resultado['contador'], $resultado['clientes']),
                 [
                     'success' => true,
-                    'message' => 'Fila reiniciada a 0.',
+                    'message' => 'Día finalizado. La landing ahora muestra "Cerrado".',
+                ]
+            )
+        );
+    }
+
+    /**
+     * POST /admin/iniciar
+     * Inicia el día: habilita la barbería como abierta y sincroniza el contador real.
+     */
+    public function iniciar(): JsonResponse
+    {
+        $resultado = DB::transaction(function () {
+            ContadorClientes::setAbierto(true);
+
+            $clientes = ClienteBarberia::enEspera()->get();
+            $contador = ContadorClientes::instancia();
+            $contador->sincronizar($clientes->count());
+
+            return [
+                'contador' => $contador,
+                'clientes' => $clientes,
+            ];
+        });
+
+        return response()->json(
+            array_merge(
+                $this->buildAdminPayload($resultado['contador'], $resultado['clientes']),
+                [
+                    'success' => true,
+                    'message' => 'Día iniciado. Barbería abierta.',
                 ]
             )
         );
@@ -355,6 +404,7 @@ class ContadorController extends Controller
     {
         return [
             'cantidad'     => $clientes->count(),
+            'abierto'      => ContadorClientes::estaAbierto(),
             'updated_at'   => $contador->updated_at?->toISOString(),
             'hace'         => $contador->tiempoDesdeActualizacion(),
             'puede_volver' => ClienteBarberia::ultimoAtendido()->exists(),

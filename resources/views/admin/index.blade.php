@@ -225,6 +225,36 @@
             width: 100%;
         }
 
+        .btn-resetear.is-iniciar {
+            background: linear-gradient(135deg, rgba(201, 168, 76, 0.2), rgba(201, 168, 76, 0.08));
+            color: var(--color-gold);
+            border-color: var(--color-gold) !important;
+        }
+
+        .day-status-pill {
+            display: inline-block;
+            font-family: var(--font-display);
+            font-size: 0.72rem;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            border-radius: 50px;
+            padding: 2px 10px;
+            margin-left: 0.4rem;
+            vertical-align: middle;
+        }
+
+        .day-status-pill.is-open {
+            background: rgba(46, 204, 113, 0.16);
+            color: #2ecc71;
+            border: 1px solid rgba(46, 204, 113, 0.35);
+        }
+
+        .day-status-pill.is-closed {
+            background: rgba(231, 76, 60, 0.16);
+            color: #e74c3c;
+            border: 1px solid rgba(231, 76, 60, 0.35);
+        }
+
         .btn-resetear:hover:not(:disabled) {
             color: var(--color-gold);
             border-color: var(--color-gold) !important;
@@ -467,15 +497,20 @@
 
     {{-- HEADER ADMIN --}}
     <header class="admin-header">
-        <div class="container d-flex align-items-center justify-content-between gap-2">
+        <div class="container d-flex align-items-center justify-content-between gap-2 flex-wrap">
             <div class="admin-logo">
                 <i class="bi bi-scissors"></i>
                 <span>Barbería Jireh</span>
                 <span class="admin-badge">ADMIN</span>
             </div>
-            <a href="{{ route('landing') }}" class="btn-outline-gold">
-                <i class="bi bi-arrow-left me-1"></i>Ver Landing
-            </a>
+            <div class="d-flex align-items-center gap-2">
+                <a href="{{ route('admin.servicios.index') }}" class="btn-outline-gold">
+                    <i class="bi bi-tags me-1"></i>Servicios
+                </a>
+                <a href="{{ route('landing') }}" class="btn-outline-gold">
+                    <i class="bi bi-arrow-left me-1"></i>Ver Landing
+                </a>
+            </div>
         </div>
     </header>
 
@@ -485,7 +520,12 @@
 
             {{-- 1. CONTADOR Y CONTROLES DE ATENCIÓN --}}
             <section class="admin-card contador-header" aria-label="Contador de clientes">
-                <h1 class="section-title mb-1" style="font-size:1.65rem;">Contador</h1>
+                <h1 class="section-title mb-1" style="font-size:1.65rem;">
+                    Contador
+                    <span id="day-status-pill" class="day-status-pill {{ $abierto ? 'is-open' : 'is-closed' }}">
+                        {{ $abierto ? 'Abierto' : 'Cerrado' }}
+                    </span>
+                </h1>
                 <p class="contador-kicker">Clientes actualmente en el local</p>
 
                 <div id="admin-contador-num" class="admin-contador-num">
@@ -513,9 +553,14 @@
                     </button>
                 </div>
 
-                <button type="button" id="btn-resetear" class="btn-control btn-resetear">
-                    <i class="bi bi-moon-stars me-1"></i>
-                    <span>Finalizar día</span>
+                <button type="button" id="btn-resetear" class="btn-control btn-resetear {{ $abierto ? '' : 'is-iniciar' }}">
+                    @if ($abierto)
+                        <i class="bi bi-moon-stars me-1"></i>
+                        <span>Finalizar día</span>
+                    @else
+                        <i class="bi bi-sun me-1"></i>
+                        <span>Iniciar día</span>
+                    @endif
                 </button>
             </section>
 
@@ -532,23 +577,24 @@
                         </label>
                         <input type="text" id="input-nombre" name="nombre" class="admin-input"
                             placeholder="Ej. Carlos" maxlength="120" autocomplete="off" required>
-                        <div class="input-hint">Ingresa al menos 2 caracteres para habilitar el botón de entrada.</div>
+                        <div class="input-hint" id="entrada-hint">
+                            {{ $abierto ? 'Ingresa al menos 2 caracteres para habilitar el botón de entrada.' : 'El día está finalizado. Presiona "Iniciar día" para registrar clientes.' }}
+                        </div>
                     </div>
 
                     <div>
                         <label for="input-servicio" class="admin-input-label">
                             Servicio <span style="color:var(--color-muted);font-weight:400;">(opcional)</span>
                         </label>
-                        <input type="text" id="input-servicio" name="servicio" class="admin-input"
-                            list="servicios-sugeridos" placeholder="Ej. Corte clásico, Barba..." maxlength="120"
-                            autocomplete="off">
-                        @if ($servicios->isNotEmpty())
-                            <datalist id="servicios-sugeridos">
-                                @foreach ($servicios as $srv)
-                                    <option value="{{ $srv }}"></option>
-                                @endforeach
-                            </datalist>
-                        @endif
+                        <select id="input-servicio" name="servicio" class="admin-input">
+                            @foreach ($servicios as $srv)
+                                <option value="{{ $srv->servicio }}"
+                                    {{ $srv->servicio === $servicioPorDefecto ? 'selected' : '' }}>
+                                    {{ $srv->servicio }}
+                                </option>
+                            @endforeach
+                            <option value="" {{ $servicios->isEmpty() ? 'selected' : '' }}>Sin especificar</option>
+                        </select>
                     </div>
 
                     <button type="submit" id="btn-incrementar" class="btn-control btn-incrementar" disabled>
@@ -621,6 +667,8 @@
             const elNum          = document.getElementById('admin-contador-num');
             const elLabel        = document.getElementById('admin-contador-label');
             const elTiempo       = document.getElementById('admin-tiempo');
+            const elDayPill      = document.getElementById('day-status-pill');
+            const elEntradaHint  = document.getElementById('entrada-hint');
             const elQueuePill    = document.getElementById('queue-count-pill');
             const elQueueWrap    = document.getElementById('queue-container');
 
@@ -636,6 +684,8 @@
             let solicitudEnCurso   = false;
             let ultimoConteo       = parseInt(elNum.textContent, 10) || 0;
             let puedeVolverActual  = {{ $puedeVolver ? 'true' : 'false' }};
+            let abiertoActual      = {{ $abierto ? 'true' : 'false' }};
+            const SERVICIO_DEFECTO = @json($servicioPorDefecto);
 
             function tiempoRelativo(isoString) {
                 if (!isoString) return 'recién actualizado';
@@ -682,7 +732,27 @@
 
             function validarBotonEntrada() {
                 const nombreValido = inputNombre.value.trim().length >= 2;
-                btnInc.disabled = solicitudEnCurso || !nombreValido;
+                btnInc.disabled = solicitudEnCurso || !abiertoActual || !nombreValido;
+            }
+
+            function actualizarEstadoDia(abierto) {
+                abiertoActual = Boolean(abierto);
+
+                if (elDayPill) {
+                    elDayPill.textContent = abiertoActual ? 'Abierto' : 'Cerrado';
+                    elDayPill.className = 'day-status-pill ' + (abiertoActual ? 'is-open' : 'is-closed');
+                }
+
+                if (elEntradaHint) {
+                    elEntradaHint.textContent = abiertoActual
+                        ? 'Ingresa al menos 2 caracteres para habilitar el botón de entrada.'
+                        : 'El día está finalizado. Presiona "Iniciar día" para registrar clientes.';
+                }
+
+                btnReset.classList.toggle('is-iniciar', !abiertoActual);
+                btnReset.innerHTML = abiertoActual
+                    ? '<i class="bi bi-moon-stars me-1"></i><span>Finalizar día</span>'
+                    : '<i class="bi bi-sun me-1"></i><span>Iniciar día</span>';
             }
 
             function renderizarListado(clientes) {
@@ -775,9 +845,14 @@
                 elTiempo.textContent = tiempoRelativo(data.updated_at);
                 elQueuePill.textContent = `${nuevo} en espera`;
 
+                if (typeof data.abierto !== 'undefined') {
+                    actualizarEstadoDia(data.abierto);
+                }
+
                 puedeVolverActual = Boolean(data.puede_volver);
                 btnDec.disabled = (nuevo <= 0);
                 btnVolver.disabled = !puedeVolverActual;
+                validarBotonEntrada();
 
                 renderizarListado(data.clientes || []);
             }
@@ -870,7 +945,7 @@
 
                 if (data) {
                     inputNombre.value = '';
-                    inputServicio.value = '';
+                    inputServicio.value = SERVICIO_DEFECTO;
                     validarBotonEntrada();
                     mostrarToast(data.message || 'Cliente registrado.', 'success');
                 }
@@ -892,18 +967,21 @@
                 }
             });
 
-            // Finalizar día (reiniciar fila a 0)
+            // Finalizar día / Iniciar día (toggle)
             btnReset.addEventListener('click', async function () {
-                if (ultimoConteo === 0) {
-                    mostrarToast('La fila ya está en 0.', 'warning');
-                    return;
-                }
-                if (!confirm('¿Seguro que deseas finalizar el día y poner el contador en 0?')) {
-                    return;
-                }
-                const data = await enviarAccion('/admin/resetear');
-                if (data) {
-                    mostrarToast(data.message || 'Día finalizado. Fila en 0.', 'success');
+                if (abiertoActual) {
+                    if (!confirm('¿Seguro que deseas finalizar el día? La fila pasará a 0 y la landing mostrará "Cerrado".')) {
+                        return;
+                    }
+                    const data = await enviarAccion('/admin/resetear');
+                    if (data) {
+                        mostrarToast(data.message || 'Día finalizado.', 'success');
+                    }
+                } else {
+                    const data = await enviarAccion('/admin/iniciar');
+                    if (data) {
+                        mostrarToast(data.message || 'Día iniciado. Barbería abierta.', 'success');
+                    }
                 }
             });
 

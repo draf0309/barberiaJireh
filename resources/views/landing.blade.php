@@ -315,9 +315,8 @@
             Barbería<br><span>{{ $config['nombre'] }}</span>
         </h1>
         <p class="hero-subtitle">{{ $config['descripcion'] }}</p>
-        <div class="d-flex flex-column flex-sm-row gap-3 gap-md-4 justify-content-center align-items-center mt-4 px-3">
+        <div class="d-flex justify-content-center align-items-center mt-4 px-3">
             <a href="#servicios" class="btn-gold w-100" style="max-width: 260px;">Ver Servicios</a>
-            <a href="#ubicacion" class="btn-outline-gold w-100" style="max-width: 260px;">Agendar Cita</a>
         </div>
     </div>
 </section>
@@ -464,25 +463,38 @@
     <div class="container text-center">
         <div class="reveal">
             <span class="section-title">Clientes en Barbería</span>
-            <p class="mt-3 mb-4" style="color:var(--color-muted);">Número de personas actualmente en el local.</p>
+            <p id="contador-subtitulo" class="mt-3 mb-4" style="color:var(--color-muted);">
+                {{ $abierto ? 'Número de personas actualmente en el local.' : 'Estado actual de la barbería.' }}
+            </p>
         </div>
 
-        <div id="contador-numero" class="contador-display reveal" style="transition-delay:.1s">
-            {{ $contador->cantidad }}
+        <div id="contador-abierto-wrap" class="{{ $abierto ? '' : 'd-none' }}">
+            <div id="contador-numero" class="contador-display reveal" style="transition-delay:.1s">
+                {{ $contador->cantidad }}
+            </div>
+
+            <div class="contador-label reveal" style="transition-delay:.2s">
+                @if($contador->cantidad === 1)
+                    persona en el local
+                @else
+                    personas en el local
+                @endif
+            </div>
+
+            <p class="contador-update reveal" style="transition-delay:.3s" id="contador-update-text">
+                <span class="live-dot"></span>
+                <span id="update-tiempo">Última actualización: {{ $contador->tiempoDesdeActualizacion() }}</span>
+            </p>
         </div>
 
-        <div class="contador-label reveal" style="transition-delay:.2s">
-            @if($contador->cantidad === 1)
-                persona en el local
-            @else
-                personas en el local
-            @endif
+        <div id="contador-cerrado-wrap" class="{{ $abierto ? 'd-none' : '' }}">
+            <div class="contador-display" style="font-size:clamp(3.2rem, 12vw, 6.5rem);color:#e74c3c;text-shadow:0 0 40px rgba(231,76,60,0.3);">
+                Cerrado
+            </div>
+            <div class="contador-label" style="color:rgba(255,255,255,0.75);">
+                Te esperamos en nuestro próximo horario de atención
+            </div>
         </div>
-
-        <p class="contador-update reveal" style="transition-delay:.3s" id="contador-update-text">
-            <span class="live-dot"></span>
-            <span id="update-tiempo">Última actualización: {{ $contador->tiempoDesdeActualizacion() }}</span>
-        </p>
     </div>
 </section>
 
@@ -509,7 +521,7 @@
                         style="border:0;"
                         allowfullscreen
                         loading="lazy"
-                        referrerpolicy="no-referrer-when-downgrade"
+                        referrerpolicy="strict-origin-when-cross-origin"
                         title="Ubicación Barbería Jireh">
                     </iframe>
                     @else
@@ -569,6 +581,9 @@
     const elNumero          = document.getElementById('contador-numero');
     const elTiempo          = document.getElementById('update-tiempo');
     const elLabel           = elNumero ? elNumero.nextElementSibling : null;
+    const elAbiertoWrap     = document.getElementById('contador-abierto-wrap');
+    const elCerradoWrap     = document.getElementById('contador-cerrado-wrap');
+    const elSubtitulo       = document.getElementById('contador-subtitulo');
 
     let valorActual = {{ $contador->cantidad }};
 
@@ -600,6 +615,23 @@
      */
     function actualizarDOM(data) {
         if (!elNumero) return;
+
+        const estaAbierto = data.abierto !== false;
+
+        if (elAbiertoWrap && elCerradoWrap) {
+            elAbiertoWrap.classList.toggle('d-none', !estaAbierto);
+            elCerradoWrap.classList.toggle('d-none', estaAbierto);
+        }
+
+        if (elSubtitulo) {
+            elSubtitulo.textContent = estaAbierto
+                ? 'Número de personas actualmente en el local.'
+                : 'Estado actual de la barbería.';
+        }
+
+        if (!estaAbierto) {
+            return;
+        }
 
         const nuevo = parseInt(data.cantidad, 10);
 

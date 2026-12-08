@@ -33,6 +33,22 @@ class ContadorClientes extends Model
     }
 
     /**
+     * Indica si la barbería tiene el día iniciado (abierta).
+     */
+    public static function estaAbierto(): bool
+    {
+        return Configuracion::get('barberia_abierta', '1') === '1';
+    }
+
+    /**
+     * Establece el estado de apertura del día en la base de datos.
+     */
+    public static function setAbierto(bool $abierto): void
+    {
+        Configuracion::set('barberia_abierta', $abierto ? '1' : '0');
+    }
+
+    /**
      * Sincroniza el contador con el valor real de clientes activos y guarda.
      */
     public function sincronizar(int $cantidad): void
